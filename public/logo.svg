@@ -1,57 +1,57 @@
-<ns0:svg xmlns:ns0="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" width="1254" height="1254" role="img" aria-label="FunVideo logo">
-  <ns0:defs>
-    <ns0:linearGradient id="background" x1="130" y1="1100" x2="1010" y2="90" gradientUnits="userSpaceOnUse">
-      <ns0:stop offset="0" stop-color="#470707" />
-      <ns0:stop offset=".36" stop-color="#9b1c18" />
-      <ns0:stop offset=".7" stop-color="#dc4912" />
-      <ns0:stop offset="1" stop-color="#fa8c10" />
-    </ns0:linearGradient>
-    <ns0:radialGradient id="sky" cx="1040" cy="170" r="820" gradientUnits="userSpaceOnUse">
-      <ns0:stop offset="0" stop-color="#ff9c26" stop-opacity=".92" />
-      <ns0:stop offset=".5" stop-color="#ee5308" stop-opacity=".32" />
-      <ns0:stop offset="1" stop-color="#ee5308" stop-opacity="0" />
-    </ns0:radialGradient>
-    <ns0:radialGradient id="left-shade" cx="60" cy="770" r="690" gradientUnits="userSpaceOnUse">
-      <ns0:stop offset="0" stop-color="#96110e" stop-opacity=".55" />
-      <ns0:stop offset="1" stop-color="#96110e" stop-opacity="0" />
-    </ns0:radialGradient>
-    <ns0:radialGradient id="left-blue" cx="190" cy="240" r="520" gradientUnits="userSpaceOnUse">
-      <ns0:stop offset="0" stop-color="#dd3113" stop-opacity=".35" />
-      <ns0:stop offset="1" stop-color="#dd3113" stop-opacity="0" />
-    </ns0:radialGradient>
-    <ns0:radialGradient id="bottom-shade" cx="640" cy="1200" r="780" gradientUnits="userSpaceOnUse">
-      <ns0:stop offset="0" stop-color="#3e070a" stop-opacity=".4" />
-      <ns0:stop offset="1" stop-color="#3e070a" stop-opacity="0" />
-    </ns0:radialGradient>
-    <ns0:linearGradient id="upper" x1="324" y1="647" x2="843" y2="205" gradientUnits="userSpaceOnUse">
-      <ns0:stop offset="0" stop-color="#fbab78" />
-      <ns0:stop offset=".43" stop-color="#fce3d9" />
-      <ns0:stop offset=".8" stop-color="#fef3ee" />
-      <ns0:stop offset="1" stop-color="#ffffff" />
-    </ns0:linearGradient>
-    <ns0:linearGradient id="face" x1="332" y1="805" x2="907" y2="507" gradientUnits="userSpaceOnUse">
-      <ns0:stop offset="0" stop-color="#fa6815" />
-      <ns0:stop offset=".47" stop-color="#ffb072" />
-      <ns0:stop offset="1" stop-color="#ffe4bd" />
-    </ns0:linearGradient>
-    <ns0:linearGradient id="foot" x1="337" y1="1020" x2="591" y2="744" gradientUnits="userSpaceOnUse">
-      <ns0:stop offset="0" stop-color="#f5ab23" />
-      <ns0:stop offset=".45" stop-color="#fc590f" />
-      <ns0:stop offset="1" stop-color="#d72706" />
-    </ns0:linearGradient>
-    <ns0:clipPath id="tile">
-      <ns0:rect x="54" y="54" width="1146" height="1146" rx="310" />
-    </ns0:clipPath>
-  </ns0:defs>
-  <ns0:g clip-path="url(#tile)">
-    <ns0:rect x="54" y="54" width="1146" height="1146" fill="url(#background)" />
-    <ns0:rect x="54" y="54" width="1146" height="1146" fill="url(#sky)" />
-    <ns0:rect x="54" y="54" width="1146" height="1146" fill="url(#left-shade)" />
-    <ns0:rect x="54" y="54" width="1146" height="1146" fill="url(#left-blue)" />
-    <ns0:rect x="54" y="54" width="1146" height="1146" fill="url(#bottom-shade)" />
-  </ns0:g>
-  <ns0:path id="upper-shape" fill="url(#upper)" d="M 350 486 C 354 339 460 228 597 228 H 894 C 937 228 959 250 959 291 C 959 381 890 444 791 452 C 727 458 659 454 594 455 C 482 456 393 533 337 663 Z" />
-  <ns0:path id="face-shape" fill="url(#face)" d="M 337 655 C 384 578 478 539 596 532 H 808 C 884 532 932 573 932 637 C 932 713 878 756 802 762 L 604 765 V 865 C 604 962 548 1028 447 1028 H 420 C 355 1028 317 995 320 935 Z" />
-  <ns0:path id="foot-shape" fill="url(#foot)" d="M 320 935 C 357 840 463 768 604 765 V 865 C 604 962 548 1028 447 1028 H 420 C 355 1028 317 995 320 935 Z" />
-  <ns0:path id="eyes" fill="none" stroke="#77140e" stroke-width="22" stroke-linecap="round" d="M 622 654 C 637 615 673 613 699 652 M 776 652 C 791 614 827 613 852 650" />
-<ns0:g transform="translate(780,336) scale(0.25) translate(-512,-512)"><ns0:rect x="244" y="284" width="536" height="456" rx="68" fill="none" stroke="#77140e" stroke-width="64" /><ns0:path d="M 346 284 V 740 M 678 284 V 740" fill="none" stroke="#77140e" stroke-width="56" stroke-linecap="round" stroke-linejoin="round" /><ns0:path fill="#77140e" d="M 454 416 Q 454 390 478 405 L 606 492 Q 630 512 606 532 L 478 619 Q 454 634 454 608 Z" /></ns0:g></ns0:svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" width="1254" height="1254" role="img" aria-label="FunVideo logo">
+  <defs>
+    <linearGradient id="background" x1="130" y1="1100" x2="1010" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#470707" />
+      <stop offset=".36" stop-color="#9b1c18" />
+      <stop offset=".7" stop-color="#dc4912" />
+      <stop offset="1" stop-color="#fa8c10" />
+    </linearGradient>
+    <radialGradient id="sky" cx="1040" cy="170" r="820" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff9c26" stop-opacity=".92" />
+      <stop offset=".5" stop-color="#ee5308" stop-opacity=".32" />
+      <stop offset="1" stop-color="#ee5308" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="left-shade" cx="60" cy="770" r="690" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#96110e" stop-opacity=".55" />
+      <stop offset="1" stop-color="#96110e" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="left-blue" cx="190" cy="240" r="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#dd3113" stop-opacity=".35" />
+      <stop offset="1" stop-color="#dd3113" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="bottom-shade" cx="640" cy="1200" r="780" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3e070a" stop-opacity=".4" />
+      <stop offset="1" stop-color="#3e070a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="upper" x1="324" y1="647" x2="843" y2="205" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fbab78" />
+      <stop offset=".43" stop-color="#fce3d9" />
+      <stop offset=".8" stop-color="#fef3ee" />
+      <stop offset="1" stop-color="#ffffff" />
+    </linearGradient>
+    <linearGradient id="face" x1="332" y1="805" x2="907" y2="507" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fa6815" />
+      <stop offset=".47" stop-color="#ffb072" />
+      <stop offset="1" stop-color="#ffe4bd" />
+    </linearGradient>
+    <linearGradient id="foot" x1="337" y1="1020" x2="591" y2="744" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f5ab23" />
+      <stop offset=".45" stop-color="#fc590f" />
+      <stop offset="1" stop-color="#d72706" />
+    </linearGradient>
+    <clipPath id="tile">
+      <rect x="54" y="54" width="1146" height="1146" rx="310" />
+    </clipPath>
+  <filter id="motif-shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#470707" flood-opacity="0.40" /></filter></defs>
+  <g clip-path="url(#tile)">
+    <rect x="54" y="54" width="1146" height="1146" fill="url(#background)" />
+    <rect x="54" y="54" width="1146" height="1146" fill="url(#sky)" />
+    <rect x="54" y="54" width="1146" height="1146" fill="url(#left-shade)" />
+    <rect x="54" y="54" width="1146" height="1146" fill="url(#left-blue)" />
+    <rect x="54" y="54" width="1146" height="1146" fill="url(#bottom-shade)" />
+  </g>
+  <path id="upper-shape" fill="url(#upper)" d="M 350 486 C 354 339 460 228 597 228 H 894 C 937 228 959 250 959 291 C 959 381 890 444 791 452 C 727 458 659 454 594 455 C 482 456 393 533 337 663 Z" />
+  <path id="face-shape" fill="url(#face)" d="M 337 655 C 384 578 478 539 596 532 H 808 C 884 532 932 573 932 637 C 932 713 878 756 802 762 L 604 765 V 865 C 604 962 548 1028 447 1028 H 420 C 355 1028 317 995 320 935 Z" />
+  <path id="foot-shape" fill="url(#foot)" d="M 320 935 C 357 840 463 768 604 765 V 865 C 604 962 548 1028 447 1028 H 420 C 355 1028 317 995 320 935 Z" />
+  <path id="eyes" fill="none" stroke="#77140e" stroke-width="22" stroke-linecap="round" d="M 622 654 C 637 615 673 613 699 652 M 776 652 C 791 614 827 613 852 650" />
+<g filter="url(#motif-shadow)" transform="translate(876,940) scale(0.50) translate(-512,-512)"><rect x="244" y="284" width="536" height="456" rx="68" fill="none" stroke="#ffffff" stroke-width="64" /><path d="M 346 284 V 740 M 678 284 V 740" fill="none" stroke="#ffffff" stroke-width="56" stroke-linecap="round" stroke-linejoin="round" /><path fill="#ffffff" d="M 454 416 Q 454 390 478 405 L 606 492 Q 630 512 606 532 L 478 619 Q 454 634 454 608 Z" /></g></svg>
