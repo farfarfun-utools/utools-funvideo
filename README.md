@@ -1,4 +1,4 @@
-<p align="center"><img src="utools/logo.png" width="88" alt="视频工坊"></p>
+<p align="center"><img src="https://farfarfun.com/brand/png/icon/funvideo-256.png" width="88" alt="视频工坊"></p>
 
 # 视频工坊 FunVideo
 
