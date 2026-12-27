@@ -77,3 +77,42 @@ test('contact sheet samples in time order and leaves unused cells black', t => {
   assert.ok(pixel(20, 90).every(value => value < 12), 'portrait has black side margins')
   assert.ok(pixel(160, 270).every(value => value < 12), 'unused tile is black')
 })
+
+test('preview and actual crop use the same rotation and preserve silent inputs', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'funvideo-geometry-'))
+  t.after(() => {
+    fs.rmSync(directory, { recursive: true, force: true })
+    delete globalThis.window
+    delete globalThis.utools
+  })
+  globalThis.window = {}
+  globalThis.utools = {
+    onPluginEnter() {},
+    async runFFmpeg(args, options) {
+      const result = spawnSync('ffmpeg', args, { encoding: 'utf8', timeout: 30000 })
+      assert.equal(result.status, 0, result.stderr)
+      for (const line of result.stderr.split('\n')) options?.onLog?.(line)
+    },
+  }
+  require('../utools/preload')
+  const api = window.funvideo
+  const input = path.join(directory, 'landscape.mp4')
+  const rotated = path.join(directory, 'rotated.mp4')
+  ffmpeg(['-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10', '-t', '1', '-c:v', 'mpeg4', input])
+  const help = spawnSync('ffmpeg', ['-hide_banner', '-h', 'full'], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
+  if (help.stdout.includes('-display_rotation')) ffmpeg(['-display_rotation:v:0', '90', '-i', input, '-c', 'copy', rotated])
+  else ffmpeg(['-i', input, '-c', 'copy', '-metadata:s:v:0', 'rotate=90', rotated])
+  const first = await api.inspectVideo(input, 0, false)
+  assert.deepEqual(first, { duration: 1, width: 320, height: 180, audio: false })
+  const firstFrame = await api.inspectVideo(rotated)
+  const tail = await api.inspectVideo(rotated, 'end')
+  assert.notEqual(firstFrame.frame, tail.frame)
+  const info = await api.inspectVideo(rotated, 0.5)
+  assert.equal(info.width, 180)
+  assert.equal(info.height, 320)
+  assert.match(info.frame, /^data:image\/jpeg;base64,\/9j/)
+  const outputDir = api.createBatchOutput(directory, rotated)
+  const output = await api.runJob({ input: rotated, outputDir, operation: 'crop', options: { x: 8, y: 90, width: 160, height: 210 } })
+  assert.deepEqual(await api.inspectVideo(output, 0, false), { duration: 1, width: 160, height: 210, audio: false })
+  assert.equal(fs.readdirSync(outputDir).length, 1)
+})

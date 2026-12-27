@@ -55,7 +55,11 @@
       <section class="queue" aria-labelledby="queue-title">
         <div class="queue-head">
           <div><h2 id="queue-title">文件队列 <span id="file-count">0</span></h2><p id="queue-summary">等待添加视频</p></div>
+          <button id="toggle-queue" class="text-button" type="button" aria-expanded="true" aria-controls="job-list">收起列表</button>
           <div class="queue-actions">
+            <button id="only-failed" class="text-button" type="button" aria-pressed="false" data-lock hidden>只看失败</button>
+            <button id="retry-canceled" class="text-button" type="button" data-lock hidden>重试已取消</button>
+            <button id="retry-failed" class="text-button" type="button" data-lock hidden>重试失败</button>
             <button id="open-batch-folder" class="text-button" type="button" hidden>打开结果文件夹</button>
             <button id="clear-done" class="text-button" type="button" data-lock hidden>清除已完成</button>
             <button id="clear-all" class="text-button" type="button" data-lock hidden>清空队列</button>
@@ -72,6 +76,34 @@
       </section>
       <aside class="settings" aria-label="处理参数">
         <div class="settings-heading"><h2>压缩参数</h2></div>
+        <section id="inspection" aria-label="选中视频" hidden>
+          <strong id="selected-name"></strong>
+          <div class="clip-actions">
+            <button type="button" id="probe" class="text-button" data-lock>读取画面与时长</button>
+            <button type="button" id="probe-all" class="text-button" data-lock>检查待处理项</button>
+          </div>
+          <p id="media-meta" role="status"></p>
+          <div id="frame-wrap" hidden>
+            <img id="frame" alt="所选视频的预览帧" draggable="false">
+            <div id="crop-rect" hidden></div>
+          </div>
+          <div id="seek" hidden>
+            <input type="range" id="frame-time" aria-label="定位画面" min="0" max="1" step="0.01" value="0" data-lock>
+            <output id="frame-label" for="frame-time">0 秒</output>
+          </div>
+          <div id="marks" class="clip-actions" hidden>
+            <button id="first-frame" type="button" class="text-button" data-lock>首帧</button>
+            <button id="last-frame" type="button" class="text-button" data-lock>尾帧</button>
+            <button id="mark-start" type="button" class="text-button" data-lock>设为开始</button>
+            <button id="mark-end" type="button" class="text-button" data-lock>设为结束</button>
+            <button id="mark-cover" type="button" class="text-button" data-lock>用作封面</button>
+          </div>
+          <p id="media-warning" role="status"></p>
+        </section>
+        <div class="clip-actions selection-actions">
+          <button id="single" type="button" class="button secondary" data-lock hidden>仅处理选中项</button>
+          <button id="same-size" type="button" class="button secondary" data-lock hidden>处理同尺寸</button>
+        </div>
         <fieldset id="options" class="options">
           <div class="option-group" data-for="compress">
             <label for="quality">压缩质量</label>
@@ -82,11 +114,11 @@
             <div class="field-grid">
               <div class="field">
                 <label for="trim-start">开始时间 · 秒</label>
-                <input id="trim-start" type="number" min="0" step="0.1" value="0" inputmode="decimal">
+                <input id="trim-start" type="number" min="0" step="0.01" value="0" inputmode="decimal">
               </div>
               <div class="field">
                 <label for="trim-end">结束时间 · 秒</label>
-                <input id="trim-end" type="number" min="0" step="0.1" placeholder="至结尾" inputmode="decimal">
+                <input id="trim-end" type="number" min="0" step="0.01" placeholder="至结尾" inputmode="decimal">
               </div>
             </div>
             <p class="setting-hint">对队列中每个视频使用同一时间范围，结束留空则截取到结尾。</p>
@@ -126,7 +158,7 @@
               <div class="field"><label for="crop-width">裁剪宽度 · 像素</label><input id="crop-width" type="number" min="2" step="2" value="1280"></div>
               <div class="field"><label for="crop-height">裁剪高度 · 像素</label><input id="crop-height" type="number" min="2" step="2" value="720"></div>
             </div>
-            <p class="setting-hint">坐标与尺寸须为偶数，以兼容主流 YUV420 编码器。</p>
+            <p class="setting-hint">读取画面后拖动框选，或输入偶数坐标和尺寸。检查待处理项后可只处理同尺寸视频。</p>
           </div>
           <div class="option-group" data-for="watermark" hidden>
             <label>水印图片</label>
@@ -141,7 +173,7 @@
           </div>
           <div class="option-group" data-for="cover" hidden>
             <label for="cover-time">封面时间 · 秒</label>
-            <input id="cover-time" type="number" min="0" step="0.1" value="0">
+            <input id="cover-time" type="number" min="0" step="0.01" value="0">
             <p class="setting-hint">在指定时间点截取一帧高质量 JPG 封面图。</p>
           </div>
           <div class="option-group" data-for="speed" hidden>
@@ -172,13 +204,25 @@
           <span class="destination-text"><small>输出位置</small><span id="footer-output">首个视频所在目录</span></span>
         </button>
         <div class="run-actions">
-          <button id="start" class="button primary" type="button" data-lock disabled><svg><use href="#icon-play"/></svg>开始处理</button>
+          <button id="start" class="button primary" type="button" data-lock disabled><svg><use href="#icon-play"/></svg><span id="start-label">开始处理</span></button>
           <button id="cancel" class="button danger" type="button" hidden><svg><use href="#icon-stop"/></svg>取消</button>
         </div>
       </footer>
     </main>
   </div>
   <div id="drop-overlay" class="drop-overlay" hidden>松开以添加视频</div>
+  <dialog id="retry-dialog" class="settings-dialog" aria-labelledby="retry-title">
+    <div class="dialog-head"><h2 id="retry-title">确认重试</h2></div>
+    <div class="dialog-content">
+      <p id="retry-current"></p>
+      <ul id="retry-list"></ul>
+      <div class="dialog-actions">
+        <button id="retry-close" class="button secondary" type="button">返回</button>
+        <button id="requeue" class="button secondary" type="button">放回待处理</button>
+        <button id="retry-confirm" class="button primary" type="button">仅重试这些任务</button>
+      </div>
+    </div>
+  </dialog>
   <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-head"><h2 id="settings-title">设置</h2><button id="close-settings" class="icon-button" type="button" title="关闭" aria-label="关闭"><svg><use href="#icon-close"/></svg></button></div>
     <div class="dialog-content">

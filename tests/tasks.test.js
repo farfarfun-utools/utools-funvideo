@@ -106,3 +106,27 @@ test('rejects relative paths, empty/out-of-range times, and escapes % in image2 
   assert.throws(() => buildArgs({ input, operation: 'crop', options: { x: '', y: 0, width: 1280, height: 720 } }, output), /偶数/)
   assert.throws(() => buildArgs({ input, operation: 'watermark', options: { image: '/images/logo.png', width: '', opacity: 0.8, position: 'center' } }, output), /水印/)
 })
+
+test('queue summary counts every status and retains both pending and canceled items', async () => {
+  const { queueCounts } = await import('../src/video-helpers.mjs')
+  const counts = queueCounts(['canceled', 'queued', 'queued'].map(status => ({ status })))
+  assert.deepEqual(counts, { queued: 2, running: 0, canceled: 1, failed: 0, done: 0 })
+  assert.equal(Object.values(counts).reduce((a, b) => a + b), 3)
+})
+
+test('checks clip length, crop bounds and required audio without blocking unknown inputs', async () => {
+  const { mediaConflict, cropBounds } = await import('../src/video-helpers.mjs')
+  const info = { width: 720, height: 1280, duration: 8.5, audio: false }
+  assert.match(mediaConflict(info, 'trim', { start: 8.5, end: '' }), /片长/)
+  assert.match(mediaConflict(info, 'trim', { start: 0, end: '9' }), /片长/)
+  assert.equal(mediaConflict(info, 'trim', { start: 0, end: '8.5' }), '')
+  assert.match(mediaConflict(info, 'crop', { x: 18, y: 0, width: 720, height: 1280 }), /超出画面/)
+  assert.match(mediaConflict(info, 'audio', { mode: 'gain' }), /没有音轨/)
+  assert.match(mediaConflict(info, 'audio', { mode: 'extract' }), /没有音轨/)
+  assert.equal(mediaConflict(info, 'audio', { mode: 'replace' }), '')
+  assert.equal(mediaConflict(null, 'audio', { mode: 'extract' }), '')
+  const crop = cropBounds({ x: 721, y: 101 }, { x: -5, y: 61 }, info)
+  assert.deepEqual(crop, { x: 0, y: 62, width: 720, height: 40 })
+  assert.equal(mediaConflict(info, 'crop', crop), '')
+  assert.equal(cropBounds({ x: 10, y: 20 }, { x: 10, y: 80 }, info), null)
+})
