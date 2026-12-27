@@ -167,4 +167,19 @@ function buildArgs(job, output) {
   return [...args, finalOutput]
 }
 
-module.exports = { VIDEO_EXTENSIONS, MUSIC_EXTENSIONS, validateInput, outputName, buildArgs }
+function readMediaInfo(log) {
+  const input = log.split(/Stream mapping:|Output #0/)[0]
+  const duration = /Duration:\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)/.exec(input)
+  // showinfo 看到的是自动旋转后的画面，和 FFmpeg 实际裁剪的坐标系相同。
+  const frame = /showinfo[^\]]*\][^\n]*\bs:(\d+)x(\d+)/i.exec(log) ||
+    /\bs:(\d+)x(\d+)\s+i:[PTB?]/i.exec(log)
+  const video = /Stream #0:\d+[^\n]*?Video:/.test(input)
+  return {
+    duration: duration ? Number(duration[1]) * 3600 + Number(duration[2]) * 60 + Number(duration[3]) : null,
+    width: frame ? Number(frame[1]) : null,
+    height: frame ? Number(frame[2]) : null,
+    audio: video ? /Stream #0:\d+[^\n]*?Audio:/.test(input) : null,
+  }
+}
+
+module.exports = { readMediaInfo, VIDEO_EXTENSIONS, MUSIC_EXTENSIONS, validateInput, outputName, buildArgs }

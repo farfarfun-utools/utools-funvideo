@@ -3,7 +3,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 const { fileURLToPath } = require('node:url')
-const { VIDEO_EXTENSIONS, MUSIC_EXTENSIONS, validateInput, outputName, buildArgs } = require('./tasks')
+const { VIDEO_EXTENSIONS, MUSIC_EXTENSIONS, validateInput, outputName, buildArgs, readMediaInfo } = require('./tasks')
 
 const IMAGE2_OPERATIONS = new Set(['cover', 'frames', 'sheet'])
 const MAX_OUTPUT_ATTEMPTS = 10000
@@ -175,7 +175,56 @@ function outputDirectory(targetDir, firstInput) {
   throw new Error('输出目录中同名文件夹过多，请更换输出文件夹')
 }
 
+async function runFFmpeg(args, callbacks, timeout = 0) {
+  if (active) throw new Error('已有任务正在处理')
+  const task = { process: null, canceled: false, killTimer: null }
+  active = task
+  let expired = false
+  const timer = timeout && setTimeout(() => { expired = true; cancelActive() }, timeout)
+  try {
+    task.process = utools.runFFmpeg(args, callbacks)
+    await task.process
+  } catch (error) {
+    if (!task.canceled) throw error
+  } finally {
+    if (timer) clearTimeout(timer)
+    if (task.killTimer) clearTimeout(task.killTimer)
+    active = null
+  }
+  if (expired) throw new Error('视频预览超时')
+  if (task.canceled) throw new Error('任务已取消')
+}
+
+async function inspectVideo(file, seconds = 0, includeFrame = true) {
+  const input = checkedFile(file)
+  const tail = seconds === 'end' && includeFrame
+  if (!tail && (!Number.isFinite(seconds) || seconds < 0 || seconds > 86400)) throw new Error('预览时间无效')
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'funvideo-preview-'))
+  const output = path.join(directory, 'preview.jpg')
+  let log = ''
+  try {
+    // 片尾从最后一秒开始解码，让 image2 只保留最后一帧，避免按时长定位落在最后一帧之后。
+    const args = ['-hide_banner', '-nostdin', '-n', '-protocol_whitelist', 'file',
+      ...(tail ? ['-sseof', '-1'] : ['-ss', String(seconds)]),
+      '-i', input.path, '-map', '0:v:0', ...(tail ? ['-t', '1.1'] : ['-frames:v', '1']), '-an', '-vf']
+    if (includeFrame) args.push('showinfo,scale=640:360:force_original_aspect_ratio=decrease:force_divisible_by=2', '-q:v', '3', '-update', '1', output)
+    else args.push('showinfo', '-f', 'null', '-')
+    await runFFmpeg(args, { onLog(text) {
+      if (log.length < 65536) log += String(text).slice(0, 65536 - log.length) + '\n'
+    } }, 15000)
+    const info = readMediaInfo(log)
+    if (includeFrame) {
+      if (!fs.existsSync(output) || !fs.statSync(output).size || fs.statSync(output).size > 2 * 1024 * 1024) throw new Error('未能提取该帧，请换一个时刻')
+      info.frame = 'data:image/jpeg;base64,' + fs.readFileSync(output).toString('base64')
+    }
+    return info
+  } finally {
+    try { fs.rmSync(directory, { recursive: true, force: true }) } catch { /* best-effort cleanup */ }
+  }
+}
+
 window.funvideo = {
+  inspectVideo,
   onFiles(callback) {
     enterHandler = callback
     for (const files of enterQueue.splice(0)) callback(files)
@@ -219,15 +268,11 @@ window.funvideo = {
       : outputDir
     const temporaryDir = fs.mkdtempSync(path.join(tempBase, '.funvideo-'))
     const temporaryFile = path.join(temporaryDir, job.operation === 'frames' ? 'frame_%04d.jpg' : `${randomUUID()}${path.extname(name)}`)
-    const task = { process: null, canceled: false, killTimer: null }
-    active = task
     try {
       const args = buildArgs({ ...job, input: input.path }, temporaryFile)
-      task.process = utools.runFFmpeg(args, progress => {
+      await runFFmpeg(args, progress => {
         if (typeof onProgress === 'function') onProgress(progress)
       })
-      await task.process
-      if (task.canceled) throw new Error('任务已取消')
       if (job.operation === 'frames') {
         const files = fs.readdirSync(temporaryDir).filter(file => /^frame_\d{4}\.jpg$/.test(file)).sort()
         if (!files.length) throw new Error('视频中没有可提取的画面')
@@ -243,15 +288,7 @@ window.funvideo = {
       const published = publishOutput(temporaryFile, outputDir, name)
       sessionOutputs.add(path.resolve(published))
       return published
-    } catch (error) {
-      if (task.canceled) throw new Error('任务已取消')
-      throw error
     } finally {
-      if (task.killTimer) {
-        clearTimeout(task.killTimer)
-        task.killTimer = null
-      }
-      active = null
       try { fs.rmSync(temporaryDir, { recursive: true, force: true }) } catch { /* best-effort cleanup */ }
     }
   },

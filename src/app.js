@@ -1,4 +1,12 @@
+import { cropBounds, mediaConflict, queueCounts } from './video-helpers.mjs'
+
 const bridge = window.funvideo
+const byId = id => document.getElementById(id)
+const previewOperations = new Set(['trim', 'crop', 'cover', 'audio'])
+let selected
+let onlyFailed = false
+let retryJobs = []
+let frameTime = 0
 const jobs = []
 const THEME_KEY = 'funvideo.theme'
 const elements = {
@@ -127,15 +135,25 @@ function extBadgeOf(name) {
 }
 
 function render() {
+  const counts = queueCounts(jobs)
+  if (!counts.failed) onlyFailed = false
+  const visible = onlyFailed ? jobs.filter(job => job.status === 'failed') : jobs
+  if (!visible.includes(selected)) selectJob(visible[0])
   elements.list.replaceChildren()
-  for (const job of jobs) {
+  let options
+  try { options = readOptions() } catch { /* 输入中，处理前再次校验 */ }
+  for (const job of visible) {
     const row = document.createElement('li')
     row.className = `job status-${job.status}`
     const marker = document.createElement('div')
     marker.className = 'job-marker'
     marker.append(icon(job.status === 'done' ? 'check' : 'film'))
-    const body = document.createElement('div')
+    const body = document.createElement('button')
     body.className = 'job-body'
+    body.type = 'button'
+    body.disabled = running
+    body.setAttribute('aria-pressed', String(job === selected))
+    body.addEventListener('click', () => { selectJob(job); render() })
     const name = document.createElement('strong')
     name.textContent = job.name
     name.title = job.path
@@ -147,7 +165,13 @@ function render() {
     const detail = document.createElement('small')
     const labels = { queued: '等待处理', running: `${job.progress}%`, done: '已完成', failed: '处理失败', canceled: '已取消' }
     detail.textContent = `${formatBytes(job.size)} · ${labels[job.status]}${job.error ? ` · ${job.error}` : ''}`
-    detail.title = job.error || job.path
+    const conflict = options && job.status === 'queued' && mediaConflict(job.info, operation, options)
+    if (conflict) {
+      detail.textContent = conflict
+      detail.className = 'conflict'
+    } else if (job.probeError && job.status === 'queued') detail.textContent += ' · 未能检查'
+    else if (job.info?.width && job.status === 'queued') detail.textContent += ` · ${job.info.width}×${job.info.height}`
+    detail.title = conflict || job.error || job.path
     metaRow.append(ext, detail)
     body.append(name, metaRow)
     if (job.status === 'running') {
@@ -168,23 +192,33 @@ function render() {
     const actions = document.createElement('div')
     actions.className = 'job-actions'
     if (job.status === 'done') actions.append(button('external', () => openOutput(job.output), '打开输出文件'))
-    if (!running && (job.status === 'failed' || job.status === 'canceled')) actions.append(button('refresh', () => { if (running) return; job.status = 'queued'; job.error = ''; job.output = ''; job.progress = 0; render() }, '重新加入队列'))
+    if (!running && (job.status === 'failed' || job.status === 'canceled')) actions.append(button('refresh', () => askRetry([job]), '重试此项'))
     if (!running && job.status !== 'running') actions.append(button('close', () => { if (running) return; jobs.splice(jobs.indexOf(job), 1); render() }, '从队列移除'))
     row.append(marker, body, actions)
     elements.list.append(row)
   }
-  const done = jobs.filter(job => job.status === 'done').length
-  const queued = jobs.filter(job => job.status === 'queued').length
-  const failed = jobs.filter(job => job.status === 'failed').length
+  const { done, queued, canceled, failed, running: active } = counts
   elements.count.textContent = String(jobs.length)
   elements.empty.hidden = jobs.length > 0
-  elements.summary.textContent = jobs.length ? `${queued} 待处理 · ${done} 已完成${failed ? ` · ${failed} 失败` : ''}` : '等待添加视频'
-  elements.start.disabled = running || !bridge || !queued
+  elements.summary.textContent = jobs.length
+    ? `${active} 处理中 · ${queued} 待处理 · ${canceled} 已取消 · ${failed} 失败 · ${done} 已完成`
+    : '等待添加视频'
+  byId('retry-canceled').hidden = !canceled || onlyFailed
+  byId('retry-canceled').textContent = `重试已取消 ${canceled} 项`
+  byId('retry-failed').hidden = !failed
+  byId('retry-failed').textContent = `重试失败 ${failed} 项`
+  byId('only-failed').hidden = !failed
+  byId('only-failed').textContent = onlyFailed ? '查看全部' : '只看失败'
+  byId('only-failed').setAttribute('aria-pressed', String(onlyFailed))
+  byId('toggle-queue').hidden = !jobs.length
+  byId('start-label').textContent = onlyFailed ? '仅显示失败' : queued ? `${canceled || failed || done ? '继续剩余' : '开始处理'} ${queued} 项` : '开始处理'
+  elements.start.disabled = running || !bridge || !queued || onlyFailed
   elements.start.hidden = running
-  elements.clear.hidden = !done
+  elements.clear.hidden = !done || onlyFailed
   elements.clear.disabled = running
+  renderInspection()
   if (elements.clearAll) {
-    elements.clearAll.hidden = !jobs.length
+    elements.clearAll.hidden = !jobs.length || onlyFailed
     elements.clearAll.disabled = running
   }
 }
@@ -203,6 +237,7 @@ function updateJobProgress(job, rawPercent) {
 function addFiles(files) {
   if (running) { message('正在处理视频，请等待完成后再添加', true); return }
   if (!files.length) return
+  onlyFailed = false
   let added = 0
   let skipped = 0
   for (const file of files) {
@@ -261,7 +296,7 @@ function readOptions() {
       const level = parseInputNumber('#audio-level')
       if (mode === 'gain' && (!Number.isFinite(level) || level < 0.25 || level > 4)) throw new Error('音量倍数须在 0.25 至 4 之间')
       if (mode === 'replace' && !musicPath) throw new Error('请先选择背景音乐')
-      return { mode, level, music: mode === 'replace' ? musicPath : undefined }
+      return { mode, level: mode === 'gain' ? level : undefined, music: mode === 'replace' ? musicPath : undefined }
     }
     case 'crop': {
       const ids = ['#crop-x', '#crop-y', '#crop-width', '#crop-height']
@@ -302,6 +337,137 @@ function readOptions() {
   }
 }
 
+const frame = byId('frame')
+const frameWrap = byId('frame-wrap')
+const seek = byId('frame-time')
+const cropRect = byId('crop-rect')
+
+function selectJob(job) {
+  if (selected === job) return
+  selected = job
+  frame.removeAttribute('src')
+  frameTime = 0
+}
+
+function sameSizeJobs() {
+  const info = selected?.info
+  if (!info?.width || !info.height) return []
+  return jobs.filter(job => job.status === 'queued' && job.info?.width === info.width && job.info?.height === info.height)
+}
+
+function renderInspection() {
+  const enabled = selected && previewOperations.has(operation)
+  byId('inspection').hidden = !enabled
+  byId('single').hidden = !enabled || selected.status !== 'queued'
+  byId('same-size').hidden = true
+  if (!enabled) return
+  byId('selected-name').textContent = selected.name
+  const info = selected.info
+  const hasSize = info?.width && info?.height
+  const canRead = typeof bridge?.inspectVideo === 'function'
+  byId('probe').disabled = running || !canRead
+  byId('probe-all').disabled = running || !canRead || !jobs.some(job => job.status === 'queued')
+  byId('media-meta').textContent = selected.probeError || (info
+    ? [hasSize ? `${info.width}×${info.height}` : '未知尺寸', info.duration ? `${info.duration} 秒` : '未知时长',
+      info.audio == null ? '音轨未知' : info.audio ? '有音轨' : '无音轨'].join(' · ')
+    : '尚未检查，使用手填参数。选择文件名可切换视频。')
+  const hasFrame = frame.hasAttribute('src')
+  frameWrap.hidden = !hasFrame
+  byId('seek').hidden = !hasFrame || !info?.duration || !['trim', 'cover'].includes(operation)
+  byId('marks').hidden = byId('seek').hidden
+  byId('mark-cover').hidden = operation !== 'cover'
+  byId('last-frame').hidden = byId('mark-end').hidden = operation !== 'trim'
+  byId('mark-start').hidden = operation !== 'trim' || frameTime === 'end'
+  seek.max = Math.min(86400, Math.max(0, (info?.duration || 0) - 0.01))
+  seek.value = frameTime === 'end' ? seek.max : frameTime
+  byId('frame-label').textContent = frameTime === 'end' ? '片尾' : `${frameTime} 秒`
+  const crop = operation === 'crop' && hasFrame && hasSize
+  frameWrap.classList.toggle('cropping', Boolean(crop))
+  cropRect.hidden = true
+  const matches = sameSizeJobs()
+  byId('same-size').hidden = operation !== 'crop' || !matches.length
+  byId('same-size').textContent = `处理同尺寸 ${matches.length} 项`
+  const warning = byId('media-warning')
+  try {
+    const options = readOptions()
+    const conflict = mediaConflict(info, operation, options)
+    warning.textContent = conflict
+    if (crop && !conflict) {
+      const { x, y, width, height } = options
+      Object.assign(cropRect.style, {
+        left: `${100 * x / info.width}%`, top: `${100 * y / info.height}%`,
+        width: `${100 * width / info.width}%`, height: `${100 * height / info.height}%`,
+      })
+      cropRect.hidden = false
+    }
+  } catch (error) { warning.textContent = error.message }
+}
+
+async function inspectVideos(targets, showFrame, seconds = 0) {
+  if (!targets.length || running || !bridge?.inspectVideo) return
+  stopRequested = false
+  setRunning(true)
+  let unavailable = 0
+  for (const job of targets) {
+    if (stopRequested) break
+    message(`正在读取 ${job.name}`)
+    try {
+      const { frame: image, ...info } = await bridge.inspectVideo(job.path, seconds, showFrame)
+      if (stopRequested) break
+      job.info = info
+      job.probeError = ''
+      if (showFrame && image) {
+        frame.src = image
+        frameTime = seconds
+      }
+      if (!info.width && !info.duration && info.audio == null) {
+        job.probeError = '当前宿主未提供视频信息，请手动设置参数'
+        unavailable++
+      }
+    } catch (error) {
+      if (error.message === '任务已取消') stopRequested = true
+      if (stopRequested) break
+      job.probeError = '无法读取该帧或信息，可换个时间或手填参数'
+      unavailable++
+    }
+  }
+  setRunning(false)
+  message(stopRequested ? '已停止读取' : unavailable ? `${unavailable} 项信息不完整，可手动输入` : `已检查 ${targets.length} 项`, Boolean(unavailable))
+}
+
+byId('first-frame').addEventListener('click', () => inspectVideos([selected], true))
+byId('last-frame').addEventListener('click', () => inspectVideos([selected], true, 'end'))
+byId('probe').addEventListener('click', () => inspectVideos([selected], true))
+byId('probe-all').addEventListener('click', () => inspectVideos(jobs.filter(job => job.status === 'queued'), false))
+byId('single').addEventListener('click', () => startBatch([selected]))
+byId('same-size').addEventListener('click', () => startBatch(sameSizeJobs()))
+seek.addEventListener('input', () => { byId('frame-label').textContent = `${seek.value} 秒` })
+seek.addEventListener('change', () => inspectVideos([selected], true, Number(seek.value)))
+for (const [button, field] of [['mark-start', 'trim-start'], ['mark-end', 'trim-end'], ['mark-cover', 'cover-time']]) {
+  byId(button).addEventListener('click', () => { byId(field).value = frameTime === 'end' ? '' : frameTime; render() })
+}
+
+let anchor
+function framePoint(event) {
+  const rect = frameWrap.getBoundingClientRect()
+  return { x: (event.clientX - rect.left) * selected.info.width / rect.width, y: (event.clientY - rect.top) * selected.info.height / rect.height }
+}
+frameWrap.addEventListener('pointerdown', event => {
+  if (running || !frameWrap.classList.contains('cropping') || event.button !== 0) return
+  frameWrap.setPointerCapture(event.pointerId)
+  anchor = framePoint(event)
+})
+frameWrap.addEventListener('pointermove', event => {
+  if (!anchor || !frameWrap.hasPointerCapture(event.pointerId)) return
+  const crop = cropBounds(anchor, framePoint(event), selected.info)
+  if (!crop) return
+  for (const [field, value] of Object.entries(crop)) byId(`crop-${field}`).value = value
+  renderInspection()
+})
+frameWrap.addEventListener('lostpointercapture', () => { anchor = null; render() })
+elements.options.addEventListener('input', () => { if (previewOperations.has(operation)) render() })
+elements.options.addEventListener('change', () => { if (previewOperations.has(operation)) render() })
+
 function setRunning(value) {
   running = value
   document.querySelectorAll('[data-lock]').forEach(control => { control.disabled = value })
@@ -311,34 +477,69 @@ function setRunning(value) {
   render()
 }
 
-async function startBatch() {
+function describeOptions(options) {
+  const labels = { quality: '压缩', start: '开始', end: '结束', time: '秒', mode: '音频', width: '宽', height: '高', rate: '倍速', duration: '时长', level: '音量', position: '位置', image: '水印', music: '配乐', direction: '方向', format: '格式', interval: '间隔', count: '数量', opacity: '透明度', grid: '布局' }
+  const values = Object.entries(options).filter(([, value]) => value != null).map(([key, value]) => {
+    const select = byId(({ mode: 'audio-mode', position: 'watermark-position', rate: 'speed-rate' })[key] || key)
+    const name = select?.selectedOptions?.[0]?.textContent
+    return `${labels[key] || key} ${name || (value === '' ? '至结尾' : value)}`
+  })
+  return [elements.operation.selectedOptions[0].textContent, ...values, outputDir || '首个视频所在目录'].join(' · ')
+}
+
+function askRetry(targets) {
+  if (running || !targets.length) return
+  let current
+  try { current = describeOptions(readOptions()) } catch (error) { message(error.message, true); return }
+  retryJobs = targets
+  byId('retry-title').textContent = `确认重试 ${targets.length} 项`
+  byId('retry-current').textContent = `本次使用 ${current}`
+  byId('retry-list').replaceChildren(...targets.map(job => {
+    const row = document.createElement('li')
+    row.textContent = `${job.name} · ${job.last === current ? '沿用上次参数' : '上次使用 ' + job.last}`
+    return row
+  }))
+  byId('retry-dialog').showModal()
+}
+
+async function startBatch(pending) {
   if (!bridge || running) return
   let options
   let batchDir
-  const pending = jobs.filter(job => job.status === 'queued')
   if (!pending.length) return
   try {
     options = readOptions()
-    batchDir = bridge.createBatchOutput(outputDir, pending[0].path)
+    if (pending.some(job => !mediaConflict(job.info, operation, options))) {
+      batchDir = bridge.createBatchOutput(outputDir, pending[0].path)
+    }
   } catch (error) { message(error.message, true); return }
-  lastBatchDir = batchDir
-  elements.batchFolder.hidden = false
-  elements.batchFolder.title = batchDir
+  onlyFailed = false
+  const description = describeOptions(options)
+  if (batchDir) {
+    lastBatchDir = batchDir
+    elements.batchFolder.hidden = false
+    elements.batchFolder.title = batchDir
+  }
   stopRequested = false
   setRunning(true)
   message(`正在${elements.operation.selectedOptions[0].textContent}，共 ${pending.length} 个视频`)
   for (const job of pending) {
     if (stopRequested) break
     job.status = 'running'
+    job.error = ''
+    job.last = description
     job.progress = 0
     render()
     try {
+      const conflict = mediaConflict(job.info, operation, options)
+      if (conflict) throw new Error(conflict)
       job.output = await bridge.runJob({ input: job.path, outputDir: batchDir, operation, options }, progress => {
         updateJobProgress(job, progress?.percent)
       })
       job.status = 'done'
       job.progress = 100
     } catch (error) {
+      if (error.message === '任务已取消') stopRequested = true
       job.status = stopRequested ? 'canceled' : 'failed'
       job.error = error.message || String(error)
     }
@@ -428,8 +629,10 @@ document.querySelector('#watermark-opacity')?.addEventListener('input', event =>
 
 elements.operation.addEventListener('change', () => {
   operation = elements.operation.value
+  if (frameTime === 'end') { frame.removeAttribute('src'); frameTime = 0 }
   document.querySelectorAll('[data-for]').forEach(item => { item.hidden = item.dataset.for !== operation })
   syncToolnav()
+  render()
 })
 const toolGroups = [...elements.operation.querySelectorAll('optgroup')]
 const categoryRail = document.querySelector('#category-rail')
@@ -527,7 +730,28 @@ elements.output.addEventListener('click', () => {
     elements.resetOutput.disabled = false
   } catch (error) { message(error.message, true) }
 })
-elements.start.addEventListener('click', startBatch)
+elements.start.addEventListener('click', () => startBatch(jobs.filter(job => job.status === 'queued')))
+byId('only-failed').addEventListener('click', () => { onlyFailed = !onlyFailed; render() })
+byId('retry-canceled').addEventListener('click', () => askRetry(jobs.filter(job => job.status === 'canceled')))
+byId('retry-failed').addEventListener('click', () => askRetry(jobs.filter(job => job.status === 'failed')))
+byId('retry-close').addEventListener('click', () => byId('retry-dialog').close())
+byId('requeue').addEventListener('click', () => {
+  for (const job of retryJobs) Object.assign(job, { status: 'queued', progress: 0, error: '' })
+  onlyFailed = false
+  byId('retry-dialog').close()
+  render()
+})
+byId('retry-dialog').addEventListener('close', () => { retryJobs = [] })
+byId('retry-confirm').addEventListener('click', () => {
+  const targets = retryJobs
+  byId('retry-dialog').close()
+  void startBatch(targets)
+})
+byId('toggle-queue').addEventListener('click', event => {
+  const collapsed = document.querySelector('.queue').classList.toggle('collapsed')
+  event.currentTarget.setAttribute('aria-expanded', String(!collapsed))
+  event.currentTarget.textContent = collapsed ? '展开列表' : '收起列表'
+})
 elements.batchFolder.addEventListener('click', () => openOutput(lastBatchDir))
 elements.cancel.addEventListener('click', () => { stopRequested = true; bridge.cancel(); elements.cancel.disabled = true; message('正在取消任务') })
 elements.clear.addEventListener('click', () => { if (running) return; for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].status === 'done') jobs.splice(i, 1); render() })

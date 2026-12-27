@@ -235,3 +235,28 @@ test('rejects relative paths, symlinks, 0-byte files, null queue_videos params, 
     /输出文件夹/,
   )
 })
+
+test('preview validates local files, extracts the rotated frame geometry and removes temporary files', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'funvideo-probe-'))
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const input = path.join(directory, 'clip.mp4')
+  fs.writeFileSync(input, 'source')
+  let output
+  const { api } = bridge(async (args, { onLog }) => {
+    assert.equal(args[args.indexOf('-i') + 1], input)
+    assert.equal(args[args.indexOf('-ss') + 1], '0.5')
+    assert.ok(args.includes('file'))
+    onLog('Duration: 00:01:00.25, start: 0.0')
+    onLog('Stream #0:0: Video: h264, yuv420p, 1280x720')
+    onLog('Stream #0:1: Audio: aac, 48000 Hz')
+    onLog('[Parsed_showinfo_0 @ 0xabc] n: 0 s:720x1280 i:P')
+    output = args.at(-1)
+    fs.writeFileSync(output, 'demo')
+  })
+  await assert.rejects(api.inspectVideo(input, -1), /时间/)
+  await assert.rejects(api.inspectVideo('relative.mp4'), /视频/)
+  const info = await api.inspectVideo(input, 0.5)
+  assert.deepEqual({ ...info }, { width: 720, height: 1280, duration: 60.25, audio: true, frame: 'data:image/jpeg;base64,ZGVtbw==' })
+  assert.equal(fs.existsSync(path.dirname(output)), false)
+  assert.equal(fs.readFileSync(input, 'utf8'), 'source')
+})
